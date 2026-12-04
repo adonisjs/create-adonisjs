@@ -12,9 +12,13 @@ import { join } from 'node:path'
 import { test } from '@japa/runner'
 
 import { kernel } from '../index.ts'
+import { templates } from '../src/templates.ts'
 import { CreateNewApp } from '../commands/main.ts'
+import { plusTipLink, plusTips } from '../src/plus_tips.ts'
 
 const VERBOSE = !!process.env.CI
+const PACKS =
+  '(workspaces|auth|two-factor|passkeys|social-auth|forgot-password|email-password-management)'
 
 test.group('Create new app', (group) => {
   group.each.setup(() => {
@@ -274,5 +278,100 @@ test.group('Create new app', (group) => {
     command.verbose = VERBOSE
     await command.exec()
     await assert.fileContains('foo/bar/package.json', `"name": "bar"`)
+  })
+
+  test('print the owl with a Plus tip for the stack of the kit', async ({ assert, fs }) => {
+    const command = await kernel.create(CreateNewApp, [
+      join(fs.basePath, 'foo'),
+      '--pkg="npm"',
+      '--skip-migrations',
+      '--kit="vue"',
+    ])
+
+    command.verbose = VERBOSE
+    await command.exec()
+
+    command.assertSucceeded()
+    command.assertLogMatches(/Hoot!/)
+    command.assertLogMatches(
+      new RegExp(
+        `→ yellow\\(https://plus\\.adonisjs\\.com/(docs/feature-packs/vue/${PACKS}|flow)\\)`
+      )
+    )
+
+    const logs = command.logger.getLogs()
+    const successIndex = logs.findIndex((log) =>
+      log.message.startsWith('Your AdonisJS project has been created successfully!')
+    )
+    const tipIndex = logs.findIndex((log) => log.message.includes('Hoot!'))
+
+    assert.isAbove(successIndex, -1)
+    assert.isAbove(tipIndex, successIndex)
+    assert.match(
+      logs[successIndex].message,
+      /Join our Discord server - yellow\(https:\/\/discord\.gg\/vDcEjq6\)$/
+    )
+  })
+
+  test('link the Plus tip with no stack for a custom kit', async ({ fs }) => {
+    const command = await kernel.create(CreateNewApp, [
+      join(fs.basePath, 'foo'),
+      '--pkg="npm"',
+      '--skip-migrations',
+      '--kit="github:adonisjs/slim-starter-kit"',
+    ])
+
+    command.verbose = VERBOSE
+    await command.exec()
+
+    command.assertSucceeded()
+    command.assertLogMatches(/Hoot!/)
+    command.assertLogMatches(
+      new RegExp(`→ yellow\\(https://plus\\.adonisjs\\.com/(docs/feature-packs/${PACKS}|flow)\\)`)
+    )
+  })
+})
+
+test.group('Plus tips', () => {
+  test('define the eight tips', ({ assert }) => {
+    assert.deepEqual(
+      plusTips.map((tip) => tip.text),
+      [
+        "Building a SaaS? The Workspaces pack adds teams, roles and email invites, and keeps each team's data apart.",
+        'Sign up, log in and email verification, ready for your agent.',
+        'Add authenticator codes and recovery codes to your login.',
+        'Let users sign in with a fingerprint or a face.',
+        'Sign in with Google, GitHub and more.',
+        'Password reset by email, without leaking which emails exist.',
+        'A settings page to change the name, email and password.',
+        'Agent writing almost-right AdonisJS code? Flow teaches it the conventions and reviews each pull request.',
+      ]
+    )
+  })
+
+  test('give each template the stack of its feature pack pages', ({ assert }) => {
+    assert.deepEqual(
+      templates.map((template) => [template.alias, template.stack]),
+      [
+        ['hypermedia', 'hypermedia'],
+        ['react', 'react'],
+        ['vue', 'vue'],
+        ['api', 'api'],
+        ['api-monorepo', 'api'],
+      ]
+    )
+  })
+
+  test('build the link of a tip', ({ assert }) => {
+    const workspaces = plusTips.find((tip) => 'pack' in tip && tip.pack === 'workspaces')!
+    const flow = plusTips.find((tip) => 'url' in tip)!
+
+    assert.equal(
+      plusTipLink(workspaces, 'vue'),
+      'https://plus.adonisjs.com/docs/feature-packs/vue/workspaces'
+    )
+    assert.equal(plusTipLink(workspaces), 'https://plus.adonisjs.com/docs/feature-packs/workspaces')
+    assert.equal(plusTipLink(flow, 'vue'), 'https://plus.adonisjs.com/flow')
+    assert.equal(plusTipLink(flow), 'https://plus.adonisjs.com/flow')
   })
 })

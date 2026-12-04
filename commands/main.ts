@@ -20,6 +20,7 @@ import { basename, isAbsolute, join, relative } from 'node:path'
 import { copyFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 
 import { templates } from '../src/templates.js'
+import { plusTipLink, plusTips } from '../src/plus_tips.js'
 
 /**
  * Creates a new AdonisJS application and configures it
@@ -265,6 +266,48 @@ export class CreateNewApp extends BaseCommand {
       .add(`Have any questions?`)
       .add(`Join our Discord server - ${this.colors.yellow('https://discord.gg/vDcEjq6')}`)
       .render()
+  }
+
+  /**
+   * Prints the owl with one AdonisJS Plus tip, picked at random. The tip
+   * wraps to the right of the owl, and the link is on its own last line.
+   * When the tip and the link take more lines than the owl, the text goes
+   * on below the owl at the same indent.
+   *
+   * @example
+   * this.#printPlusTip()
+   */
+  #printPlusTip() {
+    const owl = ['   ,_,', '  (O,O)', '  (   )', '  -"-"-']
+    const textColumn = 10
+    const maxWidth = 47
+
+    const tip = plusTips[Math.floor(Math.random() * plusTips.length)]
+    const stack = templates.find((t) => t.source === this.kit)?.stack
+
+    /**
+     * Wrap the words of the tip to lines of a maximum of "maxWidth"
+     * characters
+     */
+    const lines = `Hoot! ${tip.text}`.split(' ').reduce<string[]>((result, word) => {
+      const lastLine = result[result.length - 1]
+      if (lastLine !== undefined && lastLine.length + word.length + 1 <= maxWidth) {
+        result[result.length - 1] = `${lastLine} ${word}`
+      } else {
+        result.push(word)
+      }
+      return result
+    }, [])
+
+    lines.push(`→ ${this.colors.yellow(plusTipLink(tip, stack))}`)
+
+    const output = Array.from({ length: Math.max(owl.length, lines.length) }, (_, index) => {
+      const left = owl[index] ?? ''
+      return `${left.padEnd(textColumn)}${lines[index] ?? ''}`.trimEnd()
+    })
+
+    this.logger.log('')
+    this.logger.log(output.join('\n'))
   }
 
   /**
@@ -557,6 +600,7 @@ export class CreateNewApp extends BaseCommand {
     await tasks.run()
     if (tasks.getState() === 'succeeded') {
       this.#printSuccessMessage()
+      this.#printPlusTip()
     } else {
       this.exitCode = 1
     }
